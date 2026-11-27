@@ -1,0 +1,780 @@
+	SaveVisitedServers = function(...)
+		pcall(function(...)
+			if not isfolder("Vxeze Hub") then
+				makefolder("Vxeze Hub")
+			end
+
+			writefile(ServerBrowser.file, game:GetService("HttpService"):JSONEncode(ServerBrowser.visited))
+		end)
+	end
+
+	FetchServers = function(arg, ...)
+		local M_0, M_1
+
+		if ServerBrowser.busy then
+			repeat
+				task.wait(0.1)
+			until not ServerBrowser.busy
+
+			return ServerBrowser.list
+		end
+
+		local flag = #ServerBrowser.list > 0
+		local flag2
+
+		if flag then
+			local time = ServerBrowser.time
+			flag2 = tick() - time < (arg or 30)
+		else
+			flag2 = flag
+		end
+
+		if flag2 then
+			return ServerBrowser.list
+		end
+		ServerBrowser.busy = true
+		local v3 = ServerRemote()
+		local tbl4 = {}
+		local n = 0
+		M_1 = 1
+
+		for i = 1, 100 do
+			task.delay(i / 50, function(...)
+				local ok, result = pcall(v3.InvokeServer, v3, i)
+
+				if ok and type(result) == "table" then
+					local v4, v5, v6 = pairs(result)
+
+					for k, v7 in --[[?LTable]], v4, v5, v6 do
+						if type(k) == "string" and type(v7) == "table" then
+							tbl4[k] = v7
+						end
+					end
+				end
+
+				n += 1
+			end)
+		end
+
+		M_1 = M_0
+		local now = tick()
+
+		while true do
+			task.wait(0.1)
+			if not (n >= 100 or tick() - now > 8) then
+				continue
+			end
+			break
+		end
+
+		local list = {}
+		local v4, v5, v6 = pairs(tbl4)
+
+		for k, v7 in --[[?LTable]], v4, v5, v6 do
+			table.insert(list, {
+				Job = k,
+				Count = tonumber(v7.Count) or 0,
+				Region = tostring(v7.Region or "Unknown"),
+				Bounty = tonumber(v7.Bounty) or 0,
+			})
+		end
+
+		M_1 = M_0
+		local v7 = ServerBrowser
+		local v8 = ServerBrowser
+		local v9 = ServerBrowser
+		local now2 = tick()
+		v7.list = list
+		v8.time = now2
+		v9.busy = false
+		return list
+	end
+
+	GetMyRegion = function(...)
+		local v3, v4, v5 = ipairs(ServerBrowser.list)
+
+		for _, v6 in --[[?LTable]], v3, v4, v5 do
+			if v6.Job == game.JobId then
+				return v6.Region
+			end
+		end
+	end
+
+	JoinServer = function(arg, arg2, ...)
+		if type(arg) ~= "string" or arg == "" or arg == game.JobId then
+			return false
+		end
+		ServerBrowser.visited[arg] = os.time()
+		SaveVisitedServers()
+		VxezeNotify("Server", arg2 or "Joining " .. arg:sub(1, 8), "travel")
+
+		return (pcall(function(...)
+			ServerRemote():InvokeServer("teleport", arg)
+		end))
+	end
+
+	PickServer = function(arg, ...)
+		local v3 = FetchServers(30)
+		local maxPlayers = game.Players.MaxPlayers
+		local tbl4 = {}
+		local v4, v5, v6 = ipairs(v3)
+
+		for _, v7 in --[[?LTable]], v4, v5, v6 do
+			if v7.Job ~= game.JobId and not ServerBrowser.visited[v7.Job] and v7.Count > 0 and v7.Count < maxPlayers then
+				table.insert(tbl4, v7)
+			end
+		end
+
+		if #tbl4 == 0 then
+			return nil
+		end
+
+		if arg == "less" then
+			table.sort(tbl4, function(arg2, arg3, ...)
+				return arg2.Count < arg3.Count
+			end)
+
+			return tbl4[math.random(1, math.min(5, #tbl4))].Job
+		end
+
+		return tbl4[math.random(1, #tbl4)].Job
+	end
+
+	HopTo = function(c,n,L)if tick()-ServerBrowser.lastHop<12 then return false;end;ServerBrowser.lastHop=tick();n=tonumber(n)or(tonumber(Settings["Time Hop Server"]))or 0;if n>0 then VxezeNotify("Server",L.." in "..n.."s","warning",{Key="hopwait"});task.wait(n);end;for n=1,3,1 do n=PickServer(c);if not n then VxezeNotify("Server","No server to hop to right now","warning",{Key="hopempty"});return false;end;JoinServer(n,L);n=tick();repeat task.wait(1);until tick()-n>15;end;return false;end
+
+	HopServer = function(arg, ...)
+		return HopTo("random", arg, "Hopping to a new server")
+	end
+
+	HopLessAll = function(arg, ...)
+		return HopTo("less", arg, "Hopping to a server with few players")
+	end
+
+	HopServerLess = function(...)
+		return HopLessAll()
+	end
+
+	OpenServerBrowser = function(...)
+		if ServerBrowser.panel then
+			ServerBrowser.panel.Open()
+			return
+		end
+		local v3 = VxezeUI.Window:AddPanelTab({ Name = "Server Browser", Icon = "Lucide:globe", UseElements = true })
+		ServerBrowser.panel = v3
+		local tab = v3.Tab
+		tab:AddSection("Server Browser", "Lucide:globe")
+		local v4 = tab:AddParagraph({ Title = "Servers", Text = "Loading the server list..." })
+
+		local v5 = tab:AddCardGrid({
+			Title = "Servers",
+			Height = 330,
+			CardHeight = 84,
+			PageSize = 24,
+			SearchPlaceholder = "Search a region or job id...",
+			EmptyText = "No server matches that search.",
+			Sorts = { "Fewest players", "Most players", "Highest bounty", "Lowest bounty" },
+			Fetch = function(arg, ...)
+				local M_0, M_1
+				local v5 = FetchServers(30)
+				local v6 = string.lower(arg.Query or "")
+				local maxPlayers = game.Players.MaxPlayers
+				local tbl4 = {}
+				local v7, v8, v9 = ipairs(v5)
+
+				for _, v10 in --[[?LTable]], v7, v8, v9 do
+					if v6 == "" or string.find(string.lower(v10.Region), v6, 1, true) or string.find(string.lower(v10.Job), v6, 1, true) then
+						table.insert(tbl4, v10)
+					end
+				end
+
+				M_1 = M_0
+				local sort = arg.Sort
+
+				table.sort(tbl4, function(arg2, arg3, ...)
+					if sort == "Most players" then
+						return arg2.Count > arg3.Count
+					end
+
+					if sort == "Highest bounty" then
+						return arg2.Bounty > arg3.Bounty
+					end
+
+					if sort == "Lowest bounty" then
+						return arg2.Bounty < arg3.Bounty
+					end
+					return arg2.Count < arg3.Count
+				end)
+
+				v4:Set(#v5 .. " servers | Your region: " .. tostring(GetMyRegion() or "Unknown") .. " | Updated " .. os.date("%H:%M:%S"))
+				local tbl5 = {}
+				M_1 = 1
+
+				for i = 1, math.min(60, #tbl4) do
+					local v10 = tbl4[i]
+					local flag = v10.Job == game.JobId
+
+					table.insert(tbl5, {
+						Title = v10.Region,
+						Description = "Players " .. v10.Count .. "/" .. maxPlayers .. (flag and " | Your server" or ""),
+						Byline = "Bounty " .. v10.Bounty .. " | " .. v10.Job:sub(1, 8),
+						Icon = flag and "Lucide:house" or "Lucide:server",
+						ActionIcon = "log-in",
+						Callback = function(...)
+							if flag then
+								VxezeNotify("Server", "You are already in this server", "info")
+								return
+							end
+							JoinServer(v10.Job, "Joining " .. v10.Region .. " (" .. v10.Count .. " players)")
+						end,
+					})
+				end
+
+				M_1 = M_0
+				return tbl5
+			end,
+		})
+
+		tab:AddButton({
+			Text = "Refresh list",
+			Icon = "Lucide:refresh-cw",
+			Callback = function(...)
+				ServerBrowser.time = 0
+				v5:Refresh()
+			end,
+		})
+
+		tab:AddButton({
+			Text = "Close",
+			Icon = "Lucide:x",
+			Callback = function(...)
+				v3.Close()
+			end,
+		})
+
+		v3.Open()
+	end
+
+	LoadVisitedServers()
+
+	SectionServer.CreateButton({ Title = "Open Server Browser", Desc = "Every public server, sorted and searchable" }, function(...)
+		OpenServerBrowser()
+	end)
+
+	StatusJobId = SectionServer.CreateLabel({ Title = "Job Id : " .. game.JobId })
+	StatusPlaceId = SectionServer.CreateLabel({ Title = "Place Id : " .. game.PlaceId })
+	local str = ""
+
+	SectionServer.CreateBox({ Title = "Input JobId", Placeholder = "Paste a job id", Number = false, Default = nil }, function(arg, ...)
+		str = tostring(arg or ""):gsub("%s", "")
+	end)
+
+	SectionServer.CreateToggle({
+		Title = "Spam Join",
+		Desc = "Keep trying the job id until it lets you in",
+		Default = Settings["Spam Join"] or false,
+	}, function(arg, ...)
+		SaveSettings("Spam Join", arg)
+	end)
+
+	if not (bit32 or bit) then
+		local tbl4 = { bxor = function(arg, arg2, ...)
+			local n = 0
+			local n2 = 1
+
+			while arg > 0 or arg2 > 0 do
+				local n3 = arg % 2
+				local n4 = arg2 % 2
+				arg = (arg - n3) / 2
+				arg2 = (arg2 - n4) / 2
+
+				if n3 ~= n4 then
+					n += n2
+				end
+
+				n2 *= 2
+			end
+
+			return n
+		end }
+	end
+
+	Realm = require(game:GetService("ReplicatedStorage").Util.Realm)
+
+	SectionServer.CreateButton({ Title = "Join JobId" }, function(...)
+		if str == "" then
+			VxezeNotify("Server", "Paste a job id first", "warning")
+			return
+		end
+
+		if not Settings["Spam Join"] then
+			JoinServer(str, "Joining " .. str:sub(1, 8))
+			return
+		end
+
+		task.spawn(function(...)
+			local M_0, M_1
+			M_1 = 1
+
+			for i = 1, 60 do
+				if not Settings["Spam Join"] then
+					return
+				end
+				JoinServer(str, "Trying to join " .. str:sub(1, 8) .. " (" .. i .. "/60)")
+				task.wait(2)
+			end
+
+			M_1 = M_0
+			VxezeNotify("Server", "Gave up joining that server after 60 tries", "warning")
+		end)
+	end)
+
+	SectionServer.CreateButton({ Title = "Copy JobId" }, function(...)
+		if setclipboard then
+			setclipboard(tostring(game.JobId))
+			VxezeNotify("Server", "Job id copied", "success")
+		end
+	end)
+
+	SectionServer.CreateButton({ Title = "Rejoin Server" }, function(...)
+		VxezeNotify("Server", "Rejoining this server", "travel")
+
+		pcall(function(...)
+			ServerRemote():InvokeServer("teleport", game.JobId)
+		end)
+	end)
+
+	SectionServer.CreateSlider({
+		Title = "Time Hop Server",
+		Min = 0,
+		Max = 60,
+		Default = Settings["Time Hop Server"] or 5,
+		Precise = true,
+	}, function(arg, ...)
+		SaveSettings("Time Hop Server", arg)
+	end)
+
+	SectionServer.CreateButton({ Title = "Hop Server", Desc = "Any other server you have not visited this hour" }, function(...)
+		task.spawn(HopServer)
+	end)
+
+	SectionServer.CreateButton({ Title = "Hop Server Less People", Desc = "One of the emptiest servers that still has players" }, function(...)
+		task.spawn(HopLessAll)
+	end)
+
+	CheckMoon = function()local c=game:GetService("Lighting");local n=c:GetAttribute("MoonPhase");if n then return if n==5 then"Full Moon"else if n==4 then"Next Night"else"Bad Moon";end;n=c:FindFirstChildOfClass("Sky");c=n and(n.MoonTextureId:match("%d+$"));return if c=="9709149431"then"Full Moon"else if c=="9709149052"then"Next Night"else"Bad Moon";end
+
+	GetClockHour = function(...)
+		return math.floor(game.Lighting.ClockTime)
+	end
+
+	GetMoonTimeText = function(...)
+		local clockTime = game.Lighting.ClockTime
+		if CheckMoon() == "Full Moon" and clockTime <= 5 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Will End Moon In " .. math.floor(5 - clockTime) .. " Minutes )"
+		end
+
+		if CheckMoon() == "Full Moon" and clockTime > 5 and clockTime < 12 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Fake Moon )"
+		end
+
+		if CheckMoon() == "Full Moon" and clockTime > 12 and clockTime < 18 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Will Full Moon In " .. math.floor(18 - clockTime) .. " Minutes )"
+		end
+
+		if CheckMoon() == "Full Moon" and clockTime > 18 and clockTime <= 24 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Will End Moon In " .. math.floor(30 - clockTime) .. " Minutes )"
+		end
+
+		if CheckMoon() == "Next Night" and clockTime < 12 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Will Full Moon In " .. math.floor(18 - clockTime) .. " Minutes )"
+		end
+
+		if CheckMoon() == "Next Night" and clockTime > 12 then
+			return ("Clock " .. GetClockHour() .. "h") .. " ( Will Full Moon In " .. math.floor(30 - clockTime) .. " Minutes )"
+		end
+		return "Clock " .. GetClockHour() .. "h"
+	end
+
+	CheckAcientOneDracoStatus = function(...)
+		if not game.Players.LocalPlayer.Character:FindFirstChild("RaceTransformed") then
+			if Place_Id.sea3() then
+				local response = game.workspace.HydraIslandClient.RemoteFunction:InvokeServer("Interacted")
+				if response == 1 or response == 2 or response == 3 or response == 4 then
+					return "Ready For Trial"
+				end
+			end
+
+			return "You have yet to achieve greatness"
+		end
+
+		local response, v3, v4 = game.ReplicatedStorage.Remotes.CommF_:InvokeServer("UpgradeRace", "Check", 2)
+		if response == 1 then
+			return "Required Train More"
+		end
+
+		if response == 2 or response == 4 or response == 7 then
+			return "Can Buy Gear With " .. v4 .. " Fragments"
+		end
+
+		if response == 3 then
+			return "Required Train More"
+		end
+
+		if response == 5 then
+			return "You Are Done Your Race."
+		end
+
+		if response == 6 then
+			return "Upgrades completed: " .. v3 - 2 .. "/3, Need Trains More"
+		end
+
+		if response ~= 8 then
+			if response == 0 then
+				return "Ready For Trial"
+			end
+			return "You have yet to achieve greatness"
+		end
+
+		return "Remaining " .. 10 - v3 .. " training sessions."
+	end
+
+	local function fn6(...)
+		if not game.Players.LocalPlayer.Character:FindFirstChild("RaceTransformed") then
+			return "You have yet to achieve greatness"
+		end
+		local response, v3, v4 = game.ReplicatedStorage.Remotes.CommF_:InvokeServer("UpgradeRace", "Check")
+		if response == 1 then
+			return "Required Train More"
+		end
+
+		if response == 2 or response == 4 or response == 7 then
+			return "Can Buy Gear With " .. v4 .. " Fragments"
+		end
+
+		if response == 3 then
+			return "Required Train More"
+		end
+
+		if response == 5 then
+			return "You Are Done Your Race."
+		end
+
+		if response == 6 then
+			return "Upgrades completed: " .. v3 - 2 .. "/3, Need Trains More"
+		end
+
+		if response ~= 8 then
+			if response == 0 then
+				return "Ready For Trial"
+			end
+			return "You have yet to achieve greatness"
+		end
+
+		return "Remaining " .. 10 - v3 .. " training sessions."
+	end
+
+	local v3 = nil
+	local n = 0
+
+	CheckAcientOneStatus = function(...)
+		if v3 and tick() - n < 1 then
+			return v3
+		end
+		v3 = fn6()
+		n = tick()
+		return v3
+	end
+
+	ResetRaceStatus = function(...)
+		v3 = nil
+	end
+
+	CheckGoTrain = function(...)
+		local v4 = CheckAcientOneStatus()
+		if string.find(v4, "Upgrades completed") or v4 == "Required Train More" or string.find(v4, "training sessions.") or string.find(v4, "Can Buy Gear") then
+			return true
+		end
+	end
+
+	CheckClockTime = function(...)
+		local clockTime = game.Lighting.ClockTime
+		local str2
+
+		if clockTime >= 18 or clockTime < 5 then
+			str2 = "Night"
+		else
+			str2 = "Day"
+		end
+
+		return str2
+	end
+
+	StatusCheckLeviathan = function(...)
+		if Place_Id.sea3() then
+			if game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommF_"):InvokeServer("InfoLeviathan", "1") ~= -1 then
+				if game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommF_"):InvokeServer("InfoLeviathan", "1") == 5 then
+					return "You can find leviathan now"
+				end
+				return "Buy Find leviathan"
+			end
+
+			return "I DONT KNOW"
+		end
+
+		return "..."
+	end
+
+	IsMobAlive = function(c)if c and c.Parent and(c:FindFirstChild("HumanoidRootPart"))and(c:FindFirstChildWhichIsA("Humanoid"))and c.Humanoid.Health>0 then return true;end;end
+	local tbl4 = { "Deandre", "Urban", "Diablo" }
+
+	DetectEliteHunter = function(...)
+		local v4 = next
+		local children, v5 = game:GetService("ReplicatedStorage"):GetChildren()
+
+		for _, v6 in --[[?LTable]], v4, children, v5 do
+			if v6:IsA("Model") and table.find(tbl4, v6.Name) and IsMobAlive(v6) then
+				return v6
+			end
+		end
+
+		local v6 = next
+		local children2, v7 = game:GetService("Workspace").Enemies:GetChildren()
+
+		for _, v8 in --[[?LTable]], v6, children2, v7 do
+			if v8:IsA("Model") and table.find(tbl4, v8.Name) and IsMobAlive(v8) then
+				return v8
+			end
+		end
+	end
+
+	GetOldestLocation = function(...)
+		local v4, v5, v6 = ipairs(workspace._WorldOrigin.Locations:GetChildren())
+		local huge = math.huge
+		local v7 = nil
+
+		for _, v8 in --[[?LTable]], v4, v5, v6 do
+			local attribute = v8:GetAttribute("TimeIn")
+
+			if attribute and attribute < huge then
+				huge = attribute
+				v7 = v8
+			end
+		end
+
+		return v7
+	end
+
+	SeaInfo = { number = nil, name = "Unknown", tags = {} }
+
+	GetCurrentSea = function(...)
+		if SeaInfo.number then
+			return SeaInfo.number
+		end
+		local ok, result = pcall(require, game.ReplicatedStorage.Util.Realm)
+		ok = ok and result
+		local result2 = nil
+
+		if ok then
+			local ok2
+			ok2, result2 = pcall(result.getCurrentSeaAsync)
+			result2 = ok2 and result2 or nil
+			local v4, v5, v6 = ipairs({ "HasEliteHunters", "HasMirageIsland", "HasSeaEvents" })
+
+			for _, v7 in --[[?LTable]], v4, v5, v6 do
+				local ok3, result3 = pcall(result.getIfCurrentRealmHasTagAsync, v7)
+				SeaInfo.tags[v7] = ok3 and result3 == true
+			end
+		end
+
+		result2 = result2 or game.Lighting:GetAttribute("MAP")
+		SeaInfo.number = result2 == "Sea1" and 1 or result2 == "Sea2" and 2 or result2 == "Sea3" and 3 or nil
+
+		if not SeaInfo.number then
+			SeaInfo.number = Place_Id.sea1() and 1 or Place_Id.sea2() and 2 or Place_Id.sea3() and 3 or 0
+		end
+
+		SeaInfo.name = SeaInfo.number > 0 and "Sea " .. SeaInfo.number or "Unknown"
+		return SeaInfo.number
+	end
+
+	SeaOnly = function(arg, arg2, arg3, ...)
+		local v4 = GetCurrentSea()
+		local v5, v6, v7 = ipairs(arg3)
+
+		for _, v8 in --[[?LTable]], v5, v6, v7 do
+			if v8 == v4 then
+				return true
+			end
+		end
+
+		local tbl5 = {}
+		local v8, v9, v10 = ipairs(arg3)
+
+		for _, v11 in --[[?LTable]], v8, v9, v10 do
+			table.insert(tbl5, "Sea " .. v11)
+		end
+
+		arg.SetText(arg2 .. " : Not in " .. SeaInfo.name .. ", go to " .. table.concat(tbl5, " or "))
+		return false
+	end
+
+	SeaOnlyNone = function(arg, arg2, arg3, ...)
+		local v4 = GetCurrentSea()
+		local v5, v6, v7 = ipairs(arg3)
+
+		for _, v8 in --[[?LTable]], v5, v6, v7 do
+			if v8 == v4 then
+				return true
+			end
+		end
+
+		arg.SetText(arg2 .. " : None")
+		return false
+	end
+
+	FormatClock = function(arg, ...)
+		local n2 = math.max(0, math.floor(arg))
+		return string.format("%dh %dm %ds", n2 // 3600, n2 % 3600 // 60, n2 % 60)
+	end
+
+	GetTyrantEyes = function(...)
+		local M_0, M_1
+		local tikiOutpost = workspace.Map:FindFirstChild("TikiOutpost")
+		tikiOutpost = tikiOutpost and tikiOutpost:FindFirstChild("IslandModel")
+		if not tikiOutpost then
+			return 0
+		end
+
+		if not TyrantEyes or not TyrantEyes[1] or not TyrantEyes[1]:IsDescendantOf(tikiOutpost) then
+			TyrantEyes = {}
+			M_1 = 1
+
+			for i = 1, 4 do
+				local v4 = tikiOutpost:FindFirstChild("Eye" .. i, true)
+
+				if v4 then
+					table.insert(TyrantEyes, v4)
+				end
+			end
+
+			M_1 = M_0
+		end
+
+		local v4, v5, v6 = ipairs(TyrantEyes)
+		local n2 = 0
+
+		for _, v7 in --[[?LTable]], v4, v5, v6 do
+			if v7.Transparency == 0 then
+				n2 += 1
+			end
+		end
+
+		M_1 = M_0
+		return math.min(n2, 4)
+	end
+
+	StatusRemote = { busy = {}, last = {}, value = {} }
+
+	PollStatus = function(arg, arg2, arg3, ...)
+		local flag = StatusRemote.busy[arg]
+
+		if not flag then
+			flag = tick() - (StatusRemote.last[arg] or 0) < arg2
+		end
+
+		if flag then
+			return StatusRemote.value[arg]
+		end
+		StatusRemote.busy[arg] = true
+
+		task.spawn(function(...)
+			local ok, result = pcall(arg3)
+
+			if ok then
+				StatusRemote.value[arg] = result
+			else
+				VxezeReportError("Status " .. arg, result)
+			end
+
+			StatusRemote.last[arg] = tick()
+			StatusRemote.busy[arg] = nil
+		end)
+
+		return StatusRemote.value[arg]
+	end
+
+	ReadCakePrince = function(...)
+		local response = game.ReplicatedStorage.Remotes.CommF_:InvokeServer("CakePrinceSpawner", true)
+		local str2 = type(response) == "string" and response or ""
+
+		if str2:find("open the portal", 1, true) then
+			local selectMethodFarm = Settings["Select Method Farm"]
+
+			if Settings["Start Farm"] and (selectMethodFarm == "Cake" or selectMethodFarm == "Farm Katakuri") then
+				game.ReplicatedStorage.Remotes.CommF_:InvokeServer("CakePrinceSpawner")
+			end
+
+			return "Portal ready"
+		end
+
+		local match = str2:gsub("<[^>]+>", ""):match("(%d+)")
+		return match and match .. " enemies left" or "Unknown"
+	end
+
+	ReadLeviathan = function(...)
+		local response = game.ReplicatedStorage.Remotes.CommF_:InvokeServer("InfoLeviathan", "1")
+		if response == 5 then
+			return "Ready to hunt"
+		end
+
+		if response == -1 or response == nil then
+			return "Unknown"
+		end
+		return "Buy the hint from the Spy"
+	end
+
+	LocationLabel = function(arg, ...)
+		if typeof(arg) == "Instance" then
+			local v4 = nil
+			local parent = arg
+			arg = v4
+
+			while parent and parent ~= workspace and not arg do
+				if parent:IsA("BasePart") then
+					arg = parent.Position
+				elseif parent:IsA("Model") then
+					arg = parent:GetPivot().Position
+				end
+
+				parent = parent.Parent
+			end
+		end
+
+		if typeof(arg) ~= "Vector3" then
+			return "Sea " .. GetCurrentSea()
+		end
+		local name = AreaAt(arg)
+
+		if name == "" then
+			local v4, v5, v6 = ipairs(workspace._WorldOrigin.Locations:GetChildren())
+			local v7 = nil
+
+			for _, v8 in --[[?LTable]], v4, v5, v6 do
+				if v8:IsA("BasePart") and v8.Name ~= "Sea" then
+					local magnitude = (v8.Position - arg).Magnitude
+
+					if not v7 or magnitude < v7 then
+						name = v8.Name
+						v7 = magnitude
+					end
+				end
+			end
+		end
+
+		return name ~= "" and name or "Sea " .. GetCurrentSea()
+	end
+
+	ReadEliteProgress = function(...)
+		local response = game.ReplicatedStorage.Remotes.CommF_:InvokeServer("EliteHunter", "Progress")
+		return tonumber(response)
+	end
